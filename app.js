@@ -119,7 +119,7 @@ function renderPlayer(){
  const body=join(group.map((q,i)=>{
   const ans=state.answers[q.id];
   let f='';
-  if(q.media_url&&/^https:\/\//.test(q.media_url))f+='<p><a target="_blank" rel="noopener noreferrer" href="'+e(q.media_url)+'">فتح الوسائط المرفقة</a></p>';
+  if(q.media_url&&/^https:\/\//.test(q.media_url)){f+='<p><a target="_blank" rel="noopener noreferrer" href="'+e(q.media_url)+'">فتح الوسائط المرفقة</a></p>';if(/\.(png|jpe?g|webp|gif)(\?.*)?$/i.test(q.media_url))f+='<img class="media" alt="وسائط السؤال" loading="lazy" src="'+e(q.media_url)+'">';}
   if(q.question_type==='text')f+='<input data-answer="'+q.id+'" value="'+e(ans||'')+'" placeholder="اكتبي إجابتك هنا">';
   else if(q.question_type==='choice'){const opts=Array.isArray(q.options)?q.options:[];f+=join(opts.map((o,j)=>'<label class="choice"><input type="radio" name="answer-'+q.id+'" data-answer="'+q.id+'" value="'+e(o)+'" '+(ans===o?'checked':'')+'>'+e(o)+'</label>'))}
   else if(q.question_type==='order'){const order=Array.isArray(ans)?ans:Array.isArray(q.options)?q.options:[];f+='<ul class="order-list">'+join(order.map((x,j)=>'<li draggable="true" data-question="'+q.id+'" data-i="'+j+'"><span>⋮⋮ '+e(x)+'</span><span>'+btn('up','↑','ghost','data-id="'+q.id+'" data-i="'+j+'"')+' '+btn('down','↓','ghost','data-id="'+q.id+'" data-i="'+j+'"')+'</span></li>'))+'</ul>'}
