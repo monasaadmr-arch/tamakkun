@@ -74,7 +74,7 @@ function assignmentsView(){
 }
 function gradesView(){
  const rows=join(state.data.grade_records.map(g=>'<tr><td>'+e(names().find(s=>s.id===g.student_id)?.full_name)+'</td><td>'+e(courseLabel(g.course_id))+'</td><td>'+e(({pre:'قبلي',post:'بعدي',total:'كلي'})[g.kind])+'</td><td>'+(g.absent?'غياب':fmt(g.score)+' / '+fmt(g.max_score))+'</td></tr>'));
- return card('رصد درجات القياس','<form id="grade-form" class="grid2"><div>'+label('الطالبة')+'<select id="g-student" required>'+studentOptions()+'</select></div><div>'+label('المقرر')+'<select id="g-course" required>'+courseOptions()+'</select></div><div>'+label('الفصل')+'<select id="g-semester">'+option(1,'الأول')+option(2,'الثاني')+'</select></div><div>'+label('الفترة')+'<select id="g-period">'+option(1,'الأولى')+option(2,'الثانية')+'</select></div><div>'+label('نوع الدرجة')+'<select id="g-kind">'+option('pre','قبلي')+option('post','بعدي')+option('total','كلي')+'</select></div><div>'+field('g-score','الدرجة','number','',false)+'</div><div>'+field('g-max','الدرجة الكلية','number','20',false)+'</div><div><label><input id="g-absent" type="checkbox"> غائبة (لا تُحسب صفرًا)</label></div><div><button>حفظ الدرجة</button></div></form>')+card('الدرجات المسجلة','<div class="tablewrap"><table><thead><tr><th>الطالبة</th><th>المقرر</th><th>نوع</th><th>الدرجة</th></tr></thead><tbody>'+rows+'</tbody></table></div>');
+ return card('رصد درجات القياس','<form id="grade-form" class="grid2"><div>'+label('الطالبة')+'<select id="g-student" required>'+studentOptions()+'</select></div><div>'+label('المقرر')+'<select id="g-course" required>'+courseOptions()+'</select></div><div>'+label('الفصل')+'<select id="g-semester">'+option(1,'الأول')+option(2,'الثاني')+'</select></div><div>'+label('الفترة')+'<select id="g-period">'+option(1,'الأولى')+option(2,'الثانية')+'</select></div><div>'+label('نوع الدرجة')+'<select id="g-kind">'+option('pre','قبلي')+option('post','بعدي')+option('total','كلي')+'</select></div><div>'+field('g-score','الدرجة','number','',false)+'</div><div>'+field('g-max','الدرجة الكلية','number','20',false)+'</div><div><label><input id="g-absent" type="checkbox"> غائبة (لا تُحسب صفرًا)</label></div><div><button>حفظ الدرجة</button></div></form>')+card('استيراد درجات من Excel أو CSV','<p class="mini">اختاري المقرر والفصل والفترة ونوع التقييم، ثم ملفًا يحتوي أعمدة: الاسم، الدرجة، الدرجة الكلية، الحالة. لا تُحتسب الغائبة صفرًا.</p><div class="grid2"><div>'+label('المقرر')+'<select id="gi-course">'+courseOptions()+'</select></div><div>'+label('الفصل')+'<select id="gi-semester">'+option(1,'الأول')+option(2,'الثاني')+'</select></div><div>'+label('الفترة')+'<select id="gi-period">'+option(1,'الأولى')+option(2,'الثانية')+'</select></div><div>'+label('نوع التقييم')+'<select id="gi-kind">'+option('pre','قبلي')+option('post','بعدي')+option('total','كلي')+'</select></div><div>'+label('الملف')+'<input id="grade-file" type="file" accept=".csv,.xlsx,.xls"></div></div>'+btn('import-grades','معاينة واستيراد','')+'<p id="grade-status" class="mini"></p>')+card('الدرجات المسجلة','<div class="tablewrap"><table><thead><tr><th>الطالبة</th><th>المقرر</th><th>نوع</th><th>الدرجة</th></tr></thead><tbody>'+rows+'</tbody></table></div>');
 }
 function reportData(){
  const students=names().map(s=>{
@@ -173,6 +173,40 @@ async function importRoster(){
  notice('تمت إضافة '+added+' طالبة. لم تُعرض الروابط الجديدة للاستيراد؛ استخدمي زر توليد رابط لكل طالبة.');
  await refresh();
 }
+
+async function importGrades(){
+ const file=id('grade-file')?.files?.[0],course=val('gi-course'),sem=Number(val('gi-semester')),period=Number(val('gi-period')),kind=val('gi-kind');
+ if(!file||!course)throw Error('اختاري المقرر والملف');
+ let sheets=[];
+ if(/\.csv$/i.test(file.name)){const rows=(await file.text()).replace(/^\uFEFF/,'').split(/\r?\n/).filter(Boolean).map(l=>l.split(/[,;\t]/).map(clean));sheets=[{name:'CSV',rows}]}
+ else{const XLSX=await import('https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.mjs');const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});sheets=wb.SheetNames.map(name=>({name,rows:XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:''})}))}
+ const pending=[],errors=[];
+ for(const sh of sheets){
+  const rows=sh.rows||[];if(!rows.length)continue;
+  const top=rows[0].map(v=>clean(v));
+  const idx=pat=>top.findIndex(v=>pat.test(v));
+  const named=top.some(v=>/اسم|الطالبة|name/i.test(v));
+  const ni=named?idx(/اسم|الطالبة|name/i):0,si=named?idx(/الدرجة|score/i):1,mi=named?idx(/الكلية|النهاية|max/i):2,ai=named?idx(/الحالة|غياب|status/i):-1;
+  if(ni<0||si<0){errors.push(sh.name+': أعمدة الاسم والدرجة غير واضحة');continue}
+  const sheetClass=classes().find(c=>clean(sh.name).includes(c.grade)&&new RegExp('(^|\\D)'+c.section+'(\\D|$)').test(sh.name));
+  for(const row of rows.slice(named?1:0)){
+   const name=clean(row[ni]);if(!name||name.length<3)continue;
+   const matches=names().filter(s=>clean(s.full_name)===name&&(!sheetClass||getClass(s)?.id===sheetClass.id));
+   if(matches.length!==1){errors.push(name+': '+(matches.length?'اسم مكرر':'غير موجود'));continue}
+   const absent=/غائبة|غائب|absent|^غ$/i.test(clean(ai>=0?row[ai]:row[si]));
+   const raw=clean(row[si]),maxRaw=mi>=0?clean(row[mi]):'20';
+   const score=Number(raw),max=Number(maxRaw);
+   if(!absent&&(!raw||!maxRaw||!Number.isFinite(score)||!Number.isFinite(max)||score<0||max<=0||score>max)){errors.push(name+': درجة غير صحيحة');continue}
+   pending.push({student_id:matches[0].id,course_id:course,semester:sem,period,kind,score:absent?null:score,max_score:absent?null:max,absent});
+  }
+ }
+ if(errors.length){id('grade-status').textContent='يلزم تصحيح الملف أولًا:\n'+errors.slice(0,25).join('\n');throw Error('بعض السجلات غير صالحة أو غير متطابقة')}
+ if(!pending.length)throw Error('لم أجد درجات صالحة في الملف');
+ if(!confirm('تمت مطابقة '+pending.length+' سجلًا. تأكدي من نوع التقييم والفترة قبل الاستيراد. هل تعتمدين العملية؟'))return;
+ for(let i=0;i<pending.length;i+=250){const {error}=await db.from('grade_records').insert(pending.slice(i,i+250));if(error)throw error}
+ notice('تم استيراد '+pending.length+' سجلًا');await refresh();
+}
+
 async function onSubmit(ev){
  const form=ev.target;if(!(form instanceof HTMLFormElement))return;ev.preventDefault();
  if(state.busy)return;state.busy=true;
@@ -220,6 +254,7 @@ async function onClick(ev){
   else if(action==='tab'){state.tab=b.dataset.tab;renderAdmin()}
   else if(action==='refresh')await refresh();
   else if(action==='import-roster')await importRoster();
+  else if(action==='import-grades')await importGrades();
   else if(action==='make-link'){const raw=token(),hash=await enc(raw);const {error}=await db.from('students').update({token_hash:hash}).eq('id',b.dataset.id);if(error)throw error;showLink(raw)}
   else if(action==='toggle-student'){const s=names().find(x=>x.id===b.dataset.id);const {error}=await db.from('students').update({active:!s.active}).eq('id',s.id);if(error)throw error;await refresh()}
   else if(action==='toggle-assignment'){const a=state.data.assignments.find(x=>x.id===b.dataset.id);const {error}=await db.from('assignments').update({active:!a.active}).eq('id',a.id);if(error)throw error;await refresh()}
