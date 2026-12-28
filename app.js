@@ -150,7 +150,7 @@ async function importRoster(){
   const txt=await file.text(),lines=txt.replace(/^\uFEFF/,'').split(/\r?\n/).filter(Boolean);
   const parsed=lines.map(l=>l.split(/[,;\t]/).map(clean));sheets=[{name:'CSV',rows:parsed}];
  }else{
-  const XLSX=await import('https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.mjs');
+  const XLSX=await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');
   const workbook=XLSX.read(await file.arrayBuffer(),{type:'array'});
   sheets=workbook.SheetNames.map(name=>({name,rows:XLSX.utils.sheet_to_json(workbook.Sheets[name],{header:1,defval:''})}));
  }
@@ -180,7 +180,7 @@ async function importGrades(){
  if(!file||!course)throw Error('اختاري المقرر والملف');
  let sheets=[];
  if(/\.csv$/i.test(file.name)){const rows=(await file.text()).replace(/^\uFEFF/,'').split(/\r?\n/).filter(Boolean).map(l=>l.split(/[,;\t]/).map(clean));sheets=[{name:'CSV',rows}]}
- else{const XLSX=await import('https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.mjs');const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});sheets=wb.SheetNames.map(name=>({name,rows:XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:''})}))}
+ else{const XLSX=await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});sheets=wb.SheetNames.map(name=>({name,rows:XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:''})}))}
  const pending=[],errors=[];
  for(const sh of sheets){
   const rows=sh.rows||[];if(!rows.length)continue;
@@ -280,7 +280,7 @@ async function onClick(ev){
   else if(action==='submit-attempt'){if(!confirm('هل تريدين تصحيح هذه المحاولة؟'))return;const r=await api('submit',{assignment_id:state.assignment.id,mode:state.mode,answers:state.answers});renderResult(r)}
   else if(action==='retry'){await loadAssignment(state.assignment.id)}
   else if(action==='print')window.print();
-  else if(action==='export-csv'||action==='export-excel'){const rows=[['الطالبة','الشعبة','قبلي %','بعدي %','التغير','المحاولات','أفضل نتيجة','الغياب'],...reportData().map(r=>[r.name,r.cl,r.pre,r.post,r.improvement,r.tries,r.best,r.absence])];if(action==='export-csv')download('tamakkun-report.csv',toCSV(rows));else{const XLSX=await import('https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.mjs');const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),'قياس الأثر');XLSX.writeFile(wb,'tamakkun-report.xlsx')}}
+  else if(action==='export-csv'||action==='export-excel'){const rows=[['الطالبة','الشعبة','قبلي %','بعدي %','التغير','المحاولات','أفضل نتيجة','الغياب'],...reportData().map(r=>[r.name,r.cl,r.pre,r.post,r.improvement,r.tries,r.best,r.absence])];if(action==='export-csv')download('tamakkun-report.csv',toCSV(rows));else{const XLSX=await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),'قياس الأثر');XLSX.writeFile(wb,'tamakkun-report.xlsx')}}
   else if(action==='student-back'){history.replaceState(null,'',location.pathname);state.token=null;renderHome()}
  }catch(ex){handleErr(ex)}finally{state.busy=false}
 }
