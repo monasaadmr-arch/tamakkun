@@ -1,0 +1,27 @@
+name: Tamakkun static checks
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: JavaScript syntax
+        shell: bash
+        run: node --input-type=module --check < app.js
+      - name: Confirm core files and Arabic interface
+        shell: bash
+        run: |
+          test -s index.html
+          test -s app.js
+          test -s styles.css
+          grep -q 'lang="ar" dir="rtl"' index.html
+          grep -q 'Cairo' styles.css
+          grep -q 'student-activities' supabase/functions/student-activities/index.ts || grep -q 'Deno.serve' supabase/functions/student-activities/index.ts
