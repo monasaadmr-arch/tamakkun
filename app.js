@@ -122,7 +122,7 @@ function renderPlayer(){
   if(q.question_type==='text')f+='<input data-answer="'+q.id+'" value="'+e(ans||'')+'" placeholder="اكتبي إجابتك هنا">';
   else if(q.question_type==='choice'){const opts=Array.isArray(q.options)?q.options:[];f+=join(opts.map((o,j)=>'<label class="choice"><input type="radio" name="answer-'+q.id+'" data-answer="'+q.id+'" value="'+e(o)+'" '+(ans===o?'checked':'')+'>'+e(o)+'</label>'))}
   else if(q.question_type==='order'){const order=Array.isArray(ans)?ans:Array.isArray(q.options)?q.options:[];f+='<ul class="order-list">'+join(order.map((x,j)=>'<li draggable="true" data-question="'+q.id+'" data-i="'+j+'"><span>⋮⋮ '+e(x)+'</span><span>'+btn('up','↑','ghost','data-id="'+q.id+'" data-i="'+j+'"')+' '+btn('down','↓','ghost','data-id="'+q.id+'" data-i="'+j+'"')+'</span></li>'))+'</ul>'}
-  else if(q.question_type==='match'){const opts=q.options&&typeof q.options==='object'?q.options:{};const keys=Object.keys(opts),pool=[...new Set(Object.values(opts))].sort();f+=join(keys.map(k=>'<div>'+label(k)+'<select data-match="'+q.id+'" data-left="'+e(k)+'">'+option('','اختاري المطابقة')+join(pool.map(v=>option(v,v,ans?.[k]===v)))+'</select></div>'))}
+  else if(q.question_type==='match'){const opts=q.options&&typeof q.options==='object'?q.options:{};const keys=Array.isArray(opts.left)?opts.left:[],pool=Array.isArray(opts.right)?opts.right:[];f+=join(keys.map(k=>'<div>'+label(k)+'<select data-match="'+q.id+'" data-left="'+e(k)+'">'+option('','اختاري المطابقة')+join(pool.map(v=>option(v,v,ans?.[k]===v)))+'</select></div>'))}
   return '<div class="question"><b>السؤال '+(i+1)+': '+e(q.question)+'</b> '+(state.mode==='auditory'?btn('speak','🔊 استمعي','ghost','data-text="'+e(q.question)+'"'):'')+f+'</div>';
  }));
  view(top+card(modeSymbols[state.mode]+' التعلم '+modeNames[state.mode],body+'<div class="toolbar">'+btn('save-answers','حفظ الإجابات','ghost')+btn('submit-attempt','تصحيح المحاولة','')+'</div>'));
@@ -138,7 +138,7 @@ async function loadAssignment(assignmentId){
  state.mode=data.questions[0]?.learning_mode||'auditory';
  state.answers={...(data.drafts.find(x=>x.learning_mode===state.mode)?.answers||{})};renderPlayer();
 }
-function download(filename,content,type='text/csv;charset=utf-8'){const b=new Blob(['\uFEFF',content],{type});const url=URLCreate(b);const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)}
+function download(filename,content,type='text/csv;charset=utf-8'){const b=new Blob(['\uFEFF',content],{type});const url=URLCreate(b);const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>window.URL.revokeObjectURL(url),3000)}
 function URLCreate(blob){return window.URL.createObjectURL(blob)}
 function toCSV(rows){return rows.map(r=>r.map(x=>'"'+String(x??'').replace(/"/g,'""')+'"').join(',')).join('\r\n')}
 function clean(v){return String(v||'').trim().replace(/\s+/g,' ')}
@@ -188,7 +188,7 @@ async function onSubmit(ev){
    if(type==='choice'){opts=lines;correct=clean(answers);if(!lines.includes(correct))throw Error('الإجابة الصحيحة يجب أن تكون أحد الخيارات')}
    else if(type==='text'){correct=clean(answers);if(!correct)throw Error('أدخلي الإجابة الصحيحة')}
    else if(type==='order'){opts=lines;correct=lines;if(lines.length<2)throw Error('أضيفي عنصرين على الأقل')}
-   else if(type==='match'){opts=Object.fromEntries(lines.map(s=>s.split('|').map(clean)).filter(x=>x.length===2&&x[0]&&x[1]));correct=opts;if(Object.keys(opts).length<2)throw Error('اكتبي أزواج المطابقة بصيغة: اليسار|اليمين')}
+   else if(type==='match'){correct=Object.fromEntries(lines.map(s=>s.split('|').map(clean)).filter(x=>x.length===2&&x[0]&&x[1]));opts={left:Object.keys(correct),right:Object.values(correct)};if(Object.keys(correct).length<2)throw Error('اكتبي أزواج المطابقة بصيغة: اليسار|اليمين')}
    const {error}=await db.from('questions').insert({course_id:val('q-course'),period:Number(val('q-period')),unit:clean(val('q-unit')),skill:clean(val('q-skill')),learning_mode:val('q-mode'),question_type:type,question:clean(val('q-text')),options:opts,correct_answer:correct,media_url:val('q-media')||null});if(error)throw error;await refresh();
   }else if(form.id==='assignment-form'){
    const chosen=[...id('a-questions').selectedOptions].map(x=>x.value),course=val('a-course'),period=Number(val('a-period')),sem=Number(val('a-semester'));
