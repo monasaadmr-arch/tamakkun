@@ -4,7 +4,7 @@ const URL='https://blxypnbtdkcopowxoizo.supabase.co';
 const KEY='sb_publishable_Q7IZuHAHgUbcPteby36MKA_CNC3_DLM';
 const db=createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const app=document.getElementById('app');
-const state={user:null,teacher:false,tab:'overview',data:{},token:null,assignment:null,qs:[],drafts:[],mode:'auditory',answers:{},lastResult:null,busy:false};
+const state={user:null,teacher:false,tab:'overview',data:{},token:null,assignment:null,qs:[],drafts:[],mode:'auditory',answers:{},lastResult:null,reportFilter:{course:'',semester:'',period:'',classId:''},busy:false};
 const fmt=n=>Number.isFinite(Number(n))?new Intl.NumberFormat('ar-SA',{maximumFractionDigits:1}).format(Number(n)):'—';
 const e=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const id=x=>document.getElementById(x);
@@ -77,12 +77,13 @@ function gradesView(){
  return card('رصد درجات القياس','<form id="grade-form" class="grid2"><div>'+label('الطالبة')+'<select id="g-student" required>'+studentOptions()+'</select></div><div>'+label('المقرر')+'<select id="g-course" required>'+courseOptions()+'</select></div><div>'+label('الفصل')+'<select id="g-semester">'+option(1,'الأول')+option(2,'الثاني')+'</select></div><div>'+label('الفترة')+'<select id="g-period">'+option(1,'الأولى')+option(2,'الثانية')+'</select></div><div>'+label('نوع الدرجة')+'<select id="g-kind">'+option('pre','قبلي')+option('post','بعدي')+option('total','كلي')+'</select></div><div>'+field('g-score','الدرجة','number','',false)+'</div><div>'+field('g-max','الدرجة الكلية','number','20',false)+'</div><div><label><input id="g-absent" type="checkbox"> غائبة (لا تُحسب صفرًا)</label></div><div><button>حفظ الدرجة</button></div></form>')+card('استيراد درجات من Excel أو CSV','<p class="mini">اختاري المقرر والفصل والفترة ونوع التقييم، ثم ملفًا يحتوي أعمدة: الاسم، الدرجة، الدرجة الكلية، الحالة. لا تُحتسب الغائبة صفرًا.</p><div class="grid2"><div>'+label('المقرر')+'<select id="gi-course">'+courseOptions()+'</select></div><div>'+label('الفصل')+'<select id="gi-semester">'+option(1,'الأول')+option(2,'الثاني')+'</select></div><div>'+label('الفترة')+'<select id="gi-period">'+option(1,'الأولى')+option(2,'الثانية')+'</select></div><div>'+label('نوع التقييم')+'<select id="gi-kind">'+option('pre','قبلي')+option('post','بعدي')+option('total','كلي')+'</select></div><div>'+label('الملف')+'<input id="grade-file" type="file" accept=".csv,.xlsx,.xls"></div></div>'+btn('import-grades','معاينة واستيراد','')+'<p id="grade-status" class="mini"></p>')+card('الدرجات المسجلة','<div class="tablewrap"><table><thead><tr><th>الطالبة</th><th>المقرر</th><th>نوع</th><th>الدرجة</th></tr></thead><tbody>'+rows+'</tbody></table></div>');
 }
 function reportData(){
- const students=names().map(s=>{
-  const records=state.data.grade_records.filter(g=>g.student_id===s.id);
+ const filter=state.reportFilter;
+ const students=names().filter(s=>!filter.classId||getClass(s)?.id===filter.classId).map(s=>{
+  const records=state.data.grade_records.filter(g=>g.student_id===s.id&&(!filter.course||g.course_id===filter.course)&&(!filter.semester||String(g.semester)===filter.semester)&&(!filter.period||String(g.period)===filter.period));
   const pre=records.filter(g=>g.kind==='pre'&&!g.absent&&g.max_score).map(g=>percent(g.score,g.max_score));
   const post=records.filter(g=>g.kind==='post'&&!g.absent&&g.max_score).map(g=>percent(g.score,g.max_score));
   const avg=xs=>xs.length?Math.round(xs.reduce((a,b)=>a+b,0)/xs.length*10)/10:null;
-  const ass=state.data.assignments.filter(a=>a.student_id===s.id);
+  const ass=state.data.assignments.filter(a=>a.student_id===s.id&&(!filter.course||a.course_id===filter.course)&&(!filter.semester||String(a.semester)===filter.semester)&&(!filter.period||String(a.period)===filter.period));
   const attempts=state.data.attempts.filter(a=>ass.some(x=>x.id===a.assignment_id));
   return {name:s.full_name,cl:classLabel(getClass(s)),pre:avg(pre),post:avg(post),improvement:pre.length&&post.length?Math.round((avg(post)-avg(pre))*10)/10:null,tries:attempts.length,best:attempts.length?Math.max(...attempts.map(a=>Number(a.score)||0)):null,absence:records.filter(g=>g.absent).length};
  });
@@ -92,7 +93,7 @@ function reportsView(){
  const rows=reportData();
  const tr=join(rows.map(r=>'<tr><td>'+e(r.name)+'</td><td>'+e(r.cl)+'</td><td>'+fmt(r.pre)+'</td><td>'+fmt(r.post)+'</td><td>'+fmt(r.improvement)+'</td><td>'+r.tries+'</td><td>'+fmt(r.best)+'</td><td>'+r.absence+'</td></tr>'));
  const bar=join(rows.filter(r=>r.pre!==null||r.post!==null).slice(0,25).map(r=>'<div style="margin:15px 0"><b>'+e(r.name)+'</b><small> · قبلي '+fmt(r.pre)+'٪ / بعدي '+fmt(r.post)+'٪</small><div class="bar"><span style="width:'+Math.max(0,Math.min(100,r.post||0))+'%"></span></div></div>'));
- return card('التقارير وقياس الأثر','<div class="toolbar no-print">'+btn('export-csv','تنزيل CSV','')+btn('export-excel','تنزيل Excel','ghost')+btn('print','حفظ PDF / طباعة','ghost')+'</div><p class="mini">يُستبعد الغياب من متوسطات التحسن، وتبقى الدرجة الفعلية للمحاولة منفصلة عن إتمام النشاط.</p><div class="tablewrap"><table><thead><tr><th>الطالبة</th><th>الشعبة</th><th>قبلي %</th><th>بعدي %</th><th>التغير</th><th>المحاولات</th><th>أفضل أداء %</th><th>الغياب</th></tr></thead><tbody>'+tr+'</tbody></table></div>')+card('مؤشر الأداء البعدي',bar||'<p>لا توجد بيانات قياس بعدي بعد.</p>');
+ return card('التقارير وقياس الأثر','<div class="grid2 no-print"><div>'+label('تصفية حسب المقرر')+'<select data-filter="course">'+option('','كل المقررات',!state.reportFilter.course)+join(courses().map(c=>option(c.id,c.title+' · ف'+c.semester,state.reportFilter.course===c.id)))+'</select></div><div>'+label('تصفية حسب الشعبة')+'<select data-filter="classId">'+option('','كل الشعب',!state.reportFilter.classId)+join(classes().map(c=>option(c.id,classLabel(c),state.reportFilter.classId===c.id)))+'</select></div><div>'+label('الفصل')+'<select data-filter="semester">'+option('','الكل',!state.reportFilter.semester)+option('1','الأول',state.reportFilter.semester==='1')+option('2','الثاني',state.reportFilter.semester==='2')+'</select></div><div>'+label('الفترة')+'<select data-filter="period">'+option('','الكل',!state.reportFilter.period)+option('1','الأولى',state.reportFilter.period==='1')+option('2','الثانية',state.reportFilter.period==='2')+'</select></div></div><div class="toolbar no-print">'+btn('export-csv','تنزيل CSV','')+btn('export-excel','تنزيل Excel','ghost')+btn('print','حفظ PDF / طباعة','ghost')+'</div><p class="mini">يُستبعد الغياب من متوسطات التحسن، وتبقى الدرجة الفعلية للمحاولة منفصلة عن إتمام النشاط.</p><div class="tablewrap"><table><thead><tr><th>الطالبة</th><th>الشعبة</th><th>قبلي %</th><th>بعدي %</th><th>التغير</th><th>المحاولات</th><th>أفضل أداء %</th><th>الغياب</th></tr></thead><tbody>'+tr+'</tbody></table></div>')+card('مؤشر الأداء البعدي',bar||'<p>لا توجد بيانات قياس بعدي بعد.</p>');
 }
 async function addStudent(name,classid){
  const raw=token(),hash=await enc(raw);
@@ -281,6 +282,7 @@ app.addEventListener('submit',onSubmit);
 app.addEventListener('click',onClick);
 app.addEventListener('change',ev=>{
  const t=ev.target;
+ if(t.dataset.filter){state.reportFilter[t.dataset.filter]=t.value;renderAdmin();return}
  if(t.dataset.answer)state.answers[t.dataset.answer]=t.value;
  if(t.dataset.match){const q=t.dataset.match;state.answers[q]={...(state.answers[q]||{}),[t.dataset.left]:t.value}}
 });
